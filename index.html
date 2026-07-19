@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>清書 — Markdown変換</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #1b2130;        /* 軍衣の黒紺 */
+    --ink-deep: #141926;
+    --paper: #f3efe4;      /* 帳簿の紙 */
+    --paper-dim: #e7e1d1;
+    --vermilion: #c0392f;  /* 朱 */
+    --line: #3a4155;
+    --text-on-ink: #d8d4c8;
+    --muted: #8b93a7;
+    --ok: #3f7d5a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--ink);
+    color: var(--text-on-ink);
+    font-family: "Zen Kaku Gothic New", sans-serif;
+    min-height: 100dvh;
+    padding: max(env(safe-area-inset-top), 20px) 16px calc(env(safe-area-inset-bottom) + 32px);
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  header { display: flex; align-items: baseline; gap: 12px; padding: 8px 4px 20px; border-bottom: 1px solid var(--line); }
+  h1 {
+    font-family: "Shippori Mincho", serif;
+    font-weight: 700;
+    font-size: 1.7rem;
+    letter-spacing: 0.35em;
+    color: var(--paper);
+  }
+  .sub { font-size: 0.72rem; color: var(--muted); letter-spacing: 0.12em; }
+  section { margin-top: 22px; }
+  .label {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.78rem; letter-spacing: 0.2em; color: var(--muted); margin-bottom: 8px;
+  }
+  .label::before { content: ""; width: 10px; height: 1px; background: var(--vermilion); }
+
+  textarea {
+    width: 100%;
+    min-height: 180px;
+    background: var(--paper);
+    color: #24211a;
+    border: none;
+    border-radius: 6px;
+    padding: 14px;
+    font-size: 16px; /* iOSのズーム防止 */
+    line-height: 1.7;
+    font-family: "Zen Kaku Gothic New", sans-serif;
+    resize: vertical;
+  }
+  textarea:focus { outline: 2px solid var(--vermilion); outline-offset: 1px; }
+  textarea::placeholder { color: #a39c8a; }
+
+  .filerow { display: flex; gap: 10px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+  .btn-file {
+    display: inline-block;
+    border: 1px solid var(--line);
+    color: var(--text-on-ink);
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-size: 0.85rem;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    background: transparent;
+  }
+  .btn-file:active { background: var(--ink-deep); }
+  #fileName { font-size: 0.78rem; color: var(--muted); word-break: break-all; }
+  input[type="file"] { display: none; }
+
+  .opts { display: grid; gap: 10px; margin-top: 4px; }
+  .opt { display: flex; align-items: flex-start; gap: 10px; font-size: 0.84rem; line-height: 1.5; }
+  .opt input { width: 18px; height: 18px; accent-color: var(--vermilion); margin-top: 1px; flex-shrink: 0; }
+  .opt small { display: block; color: var(--muted); font-size: 0.72rem; }
+
+  .convert-wrap { display: flex; justify-content: center; margin: 28px 0 6px; }
+  #convertBtn {
+    font-family: "Shippori Mincho", serif;
+    font-weight: 700;
+    font-size: 1.05rem;
+    letter-spacing: 0.3em;
+    text-indent: 0.3em;
+    color: var(--paper);
+    background: var(--vermilion);
+    border: none;
+    border-radius: 50%;
+    width: 96px; height: 96px;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px var(--vermilion), 0 0 0 4px var(--ink), 0 0 0 5px var(--line);
+    transition: transform 0.08s ease;
+    writing-mode: vertical-rl;
+  }
+  #convertBtn:active { transform: scale(0.94); }
+
+  #report {
+    display: none;
+    background: var(--ink-deep);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 14px 16px;
+  }
+  #report.show { display: block; }
+  #report h2 {
+    font-family: "Shippori Mincho", serif;
+    font-size: 0.95rem;
+    letter-spacing: 0.25em;
+    color: var(--paper);
+    margin-bottom: 10px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  #report h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .report-row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 6px 0; border-bottom: 1px dashed #2a3145;
+    font-size: 0.82rem;
+  }
+  .report-row:last-child { border-bottom: none; }
+  .report-row .code { color: var(--muted); font-size: 0.72rem; margin-left: 8px; }
+  .report-row .count { font-family: "Shippori Mincho", serif; font-size: 1.05rem; color: var(--vermilion); font-weight: 700; }
+  .report-clean { color: var(--ok); font-size: 0.85rem; padding: 4px 0; }
+
+  #preview {
+    width: 100%;
+    min-height: 160px;
+    background: var(--paper-dim);
+  }
+  .saverow { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+  #outName {
+    flex: 1; min-width: 160px;
+    background: var(--ink-deep);
+    border: 1px solid var(--line);
+    color: var(--text-on-ink);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 16px;
+  }
+  #outName:focus { outline: 2px solid var(--vermilion); outline-offset: 1px; }
+  .btn {
+    border: none; border-radius: 6px;
+    padding: 12px 18px;
+    font-size: 0.9rem; letter-spacing: 0.1em;
+    cursor: pointer;
+    font-family: "Zen Kaku Gothic New", sans-serif;
+    font-weight: 500;
+  }
+  .btn-save { background: var(--paper); color: var(--ink); }
+  .btn-copy { background: transparent; color: var(--text-on-ink); border: 1px solid var(--line); }
+  .btn:active { opacity: 0.8; }
+  #toast {
+    position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px);
+    transform: translateX(-50%) translateY(20px);
+    background: var(--paper); color: var(--ink);
+    padding: 10px 20px; border-radius: 999px;
+    font-size: 0.82rem; letter-spacing: 0.08em;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.25s, transform 0.25s;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  footer { margin-top: 40px; text-align: center; font-size: 0.68rem; color: #5c6478; letter-spacing: 0.15em; }
+  @media (prefers-reduced-motion: reduce) {
+    #convertBtn, #toast { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>清書</h1>
+  <span class="sub">テキスト → Markdown 変換・不可視文字の検出と掃除</span>
+</header>
+
+<section>
+  <div class="label">原稿</div>
+  <textarea id="input" placeholder="ここにテキストを貼り付ける。または下からtxtファイルを選ぶ。"></textarea>
+  <div class="filerow">
+    <label class="btn-file" for="fileInput">txtファイルを開く</label>
+    <input type="file" id="fileInput" accept=".txt,.text,.md,text/plain">
+    <span id="fileName"></span>
+  </div>
+</section>
+
+<section>
+  <div class="label">方針</div>
+  <div class="opts">
+    <label class="opt">
+      <input type="checkbox" id="optIndent" checked>
+      <span>行頭の全角スペース(字下げ)を保持する
+        <small>外すと字下げも半角スペースに変換される</small></span>
+    </label>
+    <label class="opt">
+      <input type="checkbox" id="optHardBreak">
+      <span>行末スペース2つ(Markdownの強制改行)を残す
+        <small>使っていなければ外したままでいい</small></span>
+    </label>
+    <label class="opt">
+      <input type="checkbox" id="optBlank" checked>
+      <span>3行以上の連続空行を2行に詰める</span>
+    </label>
+  </div>
+</section>
+
+<div class="convert-wrap">
+  <button id="convertBtn" aria-label="変換する">変換</button>
+</div>
+
+<section>
+  <div id="report" aria-live="polite">
+    <h2>検出報告</h2>
+    <div id="reportBody"></div>
+  </div>
+</section>
+
+<section>
+  <div class="label">清書後</div>
+  <textarea id="preview" placeholder="変換結果がここに出る。手直しもできる。"></textarea>
+  <div class="saverow">
+    <input type="text" id="outName" value="output.md" aria-label="保存ファイル名">
+    <button class="btn btn-save" id="saveBtn">.mdとして保存</button>
+    <button class="btn btn-copy" id="copyBtn">コピー</button>
+  </div>
+</section>
+
+<footer>SEISHO — plain text to clean markdown</footer>
+<div id="toast" role="status"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  // ---- 検出対象の不可視・特殊文字 ----
+  var TARGETS = [
+    { ch: "\uFEFF", name: "BOM / ゼロ幅ノーブレークスペース", code: "U+FEFF", act: "remove" },
+    { ch: "\u200B", name: "ゼロ幅スペース", code: "U+200B", act: "remove" },
+    { ch: "\u200C", name: "ゼロ幅非接合子", code: "U+200C", act: "remove" },
+    { ch: "\u200D", name: "ゼロ幅接合子", code: "U+200D", act: "remove" },
+    { ch: "\u2060", name: "単語結合子", code: "U+2060", act: "remove" },
+    { ch: "\u00A0", name: "ノーブレークスペース", code: "U+00A0", act: "space" },
+    { ch: "\u202F", name: "狭いノーブレークスペース", code: "U+202F", act: "space" }
+  ];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var input = $("input"), preview = $("preview"), fileInput = $("fileInput");
+  var report = $("report"), reportBody = $("reportBody");
+  var toastEl = $("toast"), toastTimer = null;
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2200);
+  }
+
+  function countAll(text, ch) {
+    var n = 0, i = text.indexOf(ch);
+    while (i !== -1) { n++; i = text.indexOf(ch, i + 1); }
+    return n;
+  }
+
+  // ---- 変換本体 ----
+  function convert(raw) {
+    var found = [];
+    var keepIndent = $("optIndent").checked;
+    var keepHardBreak = $("optHardBreak").checked;
+    var squashBlank = $("optBlank").checked;
+
+    // 検出カウント
+    TARGETS.forEach(function (t) {
+      var n = countAll(raw, t.ch);
+      if (n > 0) found.push({ name: t.name, code: t.code, count: n });
+    });
+
+    var text = raw;
+    // 除去・置換
+    TARGETS.forEach(function (t) {
+      if (text.indexOf(t.ch) === -1) return;
+      text = text.split(t.ch).join(t.act === "remove" ? "" : " ");
+    });
+
+    var trailingFixed = 0;
+    var lines = text.split(/\r\n|\r|\n/).map(function (line) {
+      var indent = "";
+      if (keepIndent) {
+        var m = line.match(/^\u3000+/);
+        if (m) { indent = m[0]; line = line.slice(indent.length); }
+      }
+      // 残る全角スペースは半角へ
+      line = line.split("\u3000").join(" ");
+      // 連続半角スペースを1つに
+      line = line.replace(/ {2,}/g, " ");
+      // 行末処理
+      var hadHardBreak = /  $/.test(line);
+      var stripped = line.replace(/[ \t]+$/, "");
+      if (stripped !== line) trailingFixed++;
+      line = (keepHardBreak && hadHardBreak) ? stripped + "  " : stripped;
+      return indent + line;
+    });
+
+    var out = lines.join("\n");
+    if (squashBlank) out = out.replace(/\n{3,}/g, "\n\n");
+    out = out.replace(/^\n+/, "").replace(/\n+$/, "") + "\n";
+
+    if (trailingFixed > 0) {
+      found.push({ name: "行末の余分な空白(行数)", code: "trailing", count: trailingFixed });
+    }
+    return { text: out, found: found };
+  }
+
+  function renderReport(found) {
+    reportBody.innerHTML = "";
+    if (found.length === 0) {
+      var p = document.createElement("div");
+      p.className = "report-clean";
+      p.textContent = "異状なし。汚れは検出されなかった。";
+      reportBody.appendChild(p);
+    } else {
+      found.forEach(function (f) {
+        var row = document.createElement("div");
+        row.className = "report-row";
+        var left = document.createElement("span");
+        left.textContent = f.name;
+        var codeEl = document.createElement("span");
+        codeEl.className = "code";
+        codeEl.textContent = f.code === "trailing" ? "" : f.code;
+        left.appendChild(codeEl);
+        var right = document.createElement("span");
+        right.className = "count";
+        right.textContent = f.count;
+        row.appendChild(left);
+        row.appendChild(right);
+        reportBody.appendChild(row);
+      });
+    }
+    report.classList.add("show");
+  }
+
+  // ---- ファイル読み込み ----
+  fileInput.addEventListener("change", function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      input.value = String(reader.result);
+      $("fileName").textContent = f.name;
+      var base = f.name.replace(/\.[^.]+$/, "");
+      $("outName").value = base + ".md";
+      toast("読み込んだ: " + f.name);
+    };
+    reader.onerror = function () { toast("読み込みに失敗した"); };
+    reader.readAsText(f, "utf-8");
+  });
+
+  // ---- 変換 ----
+  $("convertBtn").addEventListener("click", function () {
+    var raw = input.value;
+    if (!raw.trim()) { toast("原稿が空だよ"); return; }
+    var result = convert(raw);
+    preview.value = result.text;
+    renderReport(result.found);
+    var total = result.found.reduce(function (a, f) { return a + f.count; }, 0);
+    toast(total > 0 ? total + " 箇所を処理した" : "元から綺麗だった");
+  });
+
+  // ---- 保存(.mdダウンロード) ----
+  $("saveBtn").addEventListener("click", function () {
+    var text = preview.value;
+    if (!text.trim()) { toast("先に変換して"); return; }
+    var name = ($("outName").value || "output.md").trim();
+    if (!/\.md$/i.test(name)) name += ".md";
+    var blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    toast("保存した: " + name);
+  });
+
+  // ---- コピー ----
+  $("copyBtn").addEventListener("click", function () {
+    var text = preview.value;
+    if (!text.trim()) { toast("先に変換して"); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () { toast("コピーした"); },
+        function () { fallbackCopy(text); }
+      );
+    } else {
+      fallbackCopy(text);
+    }
+  });
+  function fallbackCopy(text) {
+    preview.focus();
+    preview.select();
+    try { document.execCommand("copy"); toast("コピーした"); }
+    catch (e) { toast("コピーできなかった"); }
+    preview.setSelectionRange(0, 0);
+  }
+})();
+</script>
+</body>
+</html>
